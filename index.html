@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCANKOTO — Simplified Attendance System</title>
+  <!-- Tailwind CSS & DaisyUI via CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QR Code Scanner & Excel Export via CDN -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen font-sans">
+
+  <!-- LOGIN VIEW -->
+  <div id="view-login" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
+      <div class="text-center mb-6">
+        <span class="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-400">OPERATOR ACCESS TERMINAL</span>
+        <h1 class="text-2xl font-bold mt-1">SCANKOTO Console</h1>
+        <p class="text-xs text-slate-500 mt-1">Simplified Standalone Mode (Local Storage)</p>
+      </div>
+      <form onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="label py-1"><span class="label-text text-xs font-semibold">Officer Email</span></label>
+          <input id="login-email" type="email" placeholder="officer@csu.edu.ph" required
+            class="input input-bordered w-full bg-slate-50 text-sm rounded-xl" />
+        </div>
+        <div>
+          <label class="label py-1"><span class="label-text text-xs font-semibold">Password</span></label>
+          <input id="login-pass" type="password" placeholder="••••••••" required
+            class="input input-bordered w-full bg-slate-50 text-sm rounded-xl" />
+        </div>
+        <button type="submit" class="btn bg-slate-900 hover:bg-slate-800 text-white border-none w-full rounded-xl mt-2">
+          Enter Console
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row">
+    <!-- Sidebar -->
+    <aside class="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-5 flex flex-col justify-between">
+      <div>
+        <div class="mb-6">
+          <span class="font-bold tracking-wider text-lg block">SCANKOTO</span>
+          <span class="text-[10px] font-mono uppercase tracking-widest text-slate-400">LITE SUITE</span>
+        </div>
+        <nav class="space-y-1.5">
+          <button onclick="showTab('dashboard')" id="nav-dashboard" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white">
+            Scanner Console
+          </button>
+          <button onclick="showTab('create')" id="nav-create" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">
+            + Create Session
+          </button>
+          <button onclick="showTab('scanner')" id="nav-scanner" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">
+            Open QR Scanner
+          </button>
+          <button onclick="showTab('portal')" id="nav-portal" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">
+            Student Lookup Portal
+          </button>
+        </nav>
+      </div>
+      <div class="pt-4 border-t border-slate-100 mt-6 flex items-center justify-between">
+        <div class="overflow-hidden">
+          <span class="text-[10px] font-mono uppercase text-slate-400 block">Operator</span>
+          <span id="operator-email" class="text-xs font-medium truncate block"></span>
+        </div>
+        <button onclick="handleLogout()" class="btn btn-xs btn-ghost text-rose-600">Sign Out</button>
+      </div>
+    </aside>
+
+    <!-- Workspace -->
+    <main class="flex-1 p-4 md:p-8 overflow-y-auto">
+      
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="max-w-5xl mx-auto space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-2xl font-bold">Scanner Console</h2>
+            <p id="active-event-subtitle" class="text-xs font-mono text-slate-500 mt-0.5">NO ACTIVE EVENT</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="event-selector" onchange="selectEvent(this.value)" class="select select-sm select-bordered rounded-xl bg-white text-xs"></select>
+            <button onclick="exportXLSX()" class="btn btn-sm bg-slate-900 text-white border-none rounded-xl text-xs">
+              Export XLSX
+            </button>
+          </div>
+        </div>
+
+        <!-- Telemetry Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5">
+            <span class="text-[11px] font-mono uppercase text-slate-400">Total Scanned</span>
+            <div class="text-3xl font-extrabold font-mono mt-1" id="stat-total">0 / 0</div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-5">
+            <span class="text-[11px] font-mono uppercase text-slate-400">Checked-In (Active)</span>
+            <div class="text-3xl font-extrabold font-mono text-sky-600 mt-1" id="stat-in">0</div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-5">
+            <span class="text-[11px] font-mono uppercase text-slate-400">Completed Check-Out</span>
+            <div class="text-3xl font-extrabold font-mono text-emerald-600 mt-1" id="stat-out">0</div>
+          </div>
+        </div>
+
+        <!-- Attendance Table -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="text-sm font-bold">Attendance Logs</h3>
+            <input id="log-search" oninput="renderDashboard()" type="text" placeholder="Filter Student ID..."
+              class="input input-sm input-bordered rounded-xl bg-slate-50 text-xs font-mono" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead>
+                <tr class="font-mono text-[11px] uppercase text-slate-500">
+                  <th>Student ID</th>
+                  <th>Full Name</th>
+                  <th>Time In</th>
+                  <th>Time Out</th>
+                  <th>Minutes</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="logs-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CREATE EVENT -->
+      <section id="tab-create" class="hidden max-w-2xl mx-auto bg-white border border-slate-200 rounded-3xl p-6 md:p-8 space-y-5">
+        <div>
+          <h2 class="text-xl font-bold">Initialize Session</h2>
+          <p class="text-xs text-slate-500">Configure event rules and upload student CSV roster.</p>
+        </div>
+        <form onsubmit="createSession(event)" class="space-y-4">
+          <div>
+            <label class="label py-1"><span class="label-text text-xs font-semibold">Event Title</span></label>
+            <input id="evt-name" type="text" placeholder="e.g. ISS General Assembly" required
+              class="input input-bordered w-full bg-slate-50 rounded-xl text-sm" />
+          </div>
+          <div>
+            <label class="label py-1"><span class="label-text text-xs font-semibold">Minimum Required Duration (Minutes)</span></label>
+            <input id="evt-min-mins" type="number" min="0" value="60" required
+              class="input input-bordered w-full bg-slate-50 rounded-xl text-sm font-mono" />
+          </div>
+          <div>
+            <div class="flex justify-between items-center">
+              <label class="label py-1"><span class="label-text text-xs font-semibold">Student Masterlist (.csv)</span></label>
+              <button type="button" onclick="downloadTemplate()" class="text-[11px] font-mono underline text-slate-600">Download CSV Template</button>
+            </div>
+            <input id="evt-csv" type="file" accept=".csv" required
+              class="file-input file-input-bordered w-full bg-slate-50 rounded-xl text-xs" />
+            <p class="text-[11px] font-mono text-slate-400 mt-1">Columns: id_number, full_name, program, year</p>
+          </div>
+          <button type="submit" class="btn bg-slate-900 hover:bg-slate-800 text-white border-none w-full rounded-xl">
+            Launch Session
+          </button>
+        </form>
+      </section>
+
+      <!-- TAB 3: QR SCANNER -->
+      <section id="tab-scanner" class="hidden max-w-md mx-auto bg-white border border-slate-200 rounded-3xl p-6 text-center space-y-4">
+        <div>
+          <span class="text-[10px] font-mono uppercase tracking-widest text-emerald-600 font-bold">OPTICAL FIELD TERMINAL</span>
+          <h2 id="scanner-event-title" class="text-lg font-bold mt-0.5">Select an Event First</h2>
+        </div>
+
+        <div id="qr-reader" class="w-full rounded-2xl overflow-hidden bg-slate-950 min-h-[260px]"></div>
+
+        <div class="flex gap-2">
+          <button type="button" onclick="startCamera()" class="btn btn-sm flex-1 bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl">
+            Start Camera
+          </button>
+          <button type="button" onclick="stopCamera()" class="btn btn-sm flex-1 bg-slate-200 text-slate-800 border-none rounded-xl">
+            Stop Camera
+          </button>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100">
+          <p class="text-xs text-slate-500 mb-2">Manual Student ID Fallback</p>
+          <form onsubmit="handleManualScan(event)" class="flex gap-2">
+            <input id="manual-student-id" type="text" placeholder="e.g. 231-00101" required
+              class="input input-sm input-bordered flex-1 font-mono bg-slate-50 rounded-xl" />
+            <button type="submit" class="btn btn-sm bg-slate-900 text-white border-none rounded-xl">Log</button>
+          </form>
+        </div>
+
+        <div id="scan-feedback" class="hidden p-4 rounded-2xl border text-left space-y-1"></div>
+      </section>
+
+      <!-- TAB 4: STUDENT PORTAL -->
+      <section id="tab-portal" class="hidden max-w-md mx-auto bg-white border border-slate-200 rounded-3xl p-8 space-y-4">
+        <div class="text-center">
+          <span class="text-[10px] font-mono uppercase tracking-widest text-slate-400">ATTENDANCE VERIFICATION PORTAL</span>
+          <h2 id="portal-event-title" class="text-xl font-bold mt-1">Student Self-Lookup</h2>
+        </div>
+        <form onsubmit="lookupStudent(event)" class="space-y-3">
+          <input id="portal-id" type="text" placeholder="Enter Student ID (e.g. 231-00101)" required
+            class="input input-bordered w-full text-center font-mono bg-slate-50 rounded-xl" />
+          <button type="submit" class="btn bg-slate-900 text-white border-none w-full rounded-xl">Verify Status</button>
+        </form>
+        <div id="portal-result" class="hidden pt-2"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // --- STATE & STORAGE ---
+    const STORAGE_KEY = 'scankoto_lite_data';
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+      user: null,
+      events: [],
+      activeEventId: null
+    };
+    let html5QrCode = null;
+    let lastScanTime = {};
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getActiveEvent() {
+      return state.events.find(e => e.id === state.activeEventId) || state.events[0] || null;
+    }
+
+    // --- AUTH ---
+    function handleLogin(e) {
+      e.preventDefault();
+      state.user = document.getElementById('login-email').value.trim();
+      saveState();
+      initApp();
+    }
+
+    function handleLogout() {
+      stopCamera();
+      state.user = null;
+      saveState();
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('view-login').classList.remove('hidden');
+    }
+
+    function initApp() {
+      if (!state.user) return;
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('operator-email').textContent = state.user;
+      renderDashboard();
+    }
+
+    // --- NAVIGATION ---
+    function showTab(tab) {
+      ['dashboard', 'create', 'scanner', 'portal'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-${t}`);
+        btn.className = 'w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100';
+      });
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      document.getElementById(`nav-${tab}`).className = 'w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white';
+
+      const evt = getActiveEvent();
+      if (tab === 'scanner') {
+        document.getElementById('scanner-event-title').textContent = evt ? evt.name : 'Create a Session First';
+      } else {
+        stopCamera();
+      }
+      if (tab === 'portal') {
+        document.getElementById('portal-event-title').textContent = evt ? evt.name : 'No Active Session';
+      }
+      if (tab === 'dashboard') renderDashboard();
+    }
+
+    // --- EVENT CREATION & CSV ---
+    function downloadTemplate() {
+      const csv = 'id_number,full_name,program,year\n231-00101,"Dela Cruz, Juan M.",BSIS,3\n231-00102,"Santos, Maria Clara L.",BSIT,2';
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'scankoto_masterlist_template.csv';
+      a.click();
+    }
+
+    function createSession(e) {
+      e.preventDefault();
+      const name = document.getElementById('evt-name').value.trim();
+      const minMinutes = parseInt(document.getElementById('evt-min-mins').value, 10) || 0;
+      const file = document.getElementById('evt-csv').files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        const lines = evt.target.result.split(/\r?\n/).filter(l => l.trim());
+        const roster = {};
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
+          if (cols[0]) {
+            roster[cols[0]] = { id: cols[0], name: cols[1] || 'Unknown', program: cols[2] || '', year: cols[3] || '' };
+          }
+        }
+        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now().toString().slice(-4);
+        const newEvent = { id, name, minMinutes, roster, logs: {} };
+        state.events.unshift(newEvent);
+        state.activeEventId = id;
+        saveState();
+        e.target.reset();
+        showTab('dashboard');
+      };
+      reader.readAsText(file);
+    }
+
+    function selectEvent(id) {
+      state.activeEventId = id;
+      saveState();
+      renderDashboard();
+    }
+
+    // --- SCANNING LOGIC (CHECK-IN / CHECK-OUT) ---
+    function processScan(rawId) {
+      const studentId = rawId.trim();
+      const evt = getActiveEvent();
+      if (!evt || !studentId) return;
+
+      const now = Date.now();
+      // 15-second duplicate scan cooldown
+      if (lastScanTime[studentId] && now - lastScanTime[studentId] < 15000) {
+        showFeedback('amber', 'THROTTLED', studentId, 'Duplicate scan ignored (15s cooldown).');
+        return;
+      }
+      lastScanTime[studentId] = now;
+
+      const student = evt.roster[studentId];
+      const studentName = student ? student.name : 'Unknown Student (Anomaly)';
+      const existing = evt.logs[studentId];
+
+      if (!existing) {
+        evt.logs[studentId] = {
+          studentId,
+          name: studentName,
+          checkIn: now,
+          checkOut: null,
+          minutes: 0,
+          status: student ? 'Checked-In' : 'Anomaly / Checked-In'
+        };
+        showFeedback(student ? 'emerald' : 'rose', 'CHECK-IN LOGGED', `${studentId} — ${studentName}`, new Date(now).toLocaleTimeString());
+      } else if (!existing.checkOut) {
+        const mins = Math.floor((now - existing.checkIn) / 60000);
+        const cleared = mins >= evt.minMinutes;
+        existing.checkOut = now;
+        existing.minutes = mins;
+        existing.status = !student ? 'Anomaly / Checked-Out' : (cleared ? 'Completed / Valid' : 'Incomplete / Invalid');
+        showFeedback(cleared ? 'emerald' : 'amber', 'CHECK-OUT LOGGED', `${studentId} — ${studentName}`, `Rendered: ${mins}m / ${evt.minMinutes}m required`);
+      } else {
+        showFeedback('sky', 'ALREADY COMPLETED', `${studentId} — ${studentName}`, 'Student already checked in and out.');
+      }
+
+      saveState();
+    }
+
+    function showFeedback(color, badge, title, subtitle) {
+      const box = document.getElementById('scan-feedback');
+      box.className = `p-4 rounded-2xl border text-left space-y-1 bg-${color}-50 border-${color}-200 text-${color}-900`;
+      box.innerHTML = `
+        <span class="text-[10px] font-mono font-bold uppercase">${badge}</span>
+        <div class="text-sm font-bold">${title}</div>
+        <div class="text-xs font-mono opacity-80">${subtitle}</div>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    function handleManualScan(e) {
+      e.preventDefault();
+      const input = document.getElementById('manual-student-id');
+      processScan(input.value);
+      input.value = '';
+    }
+
+    function startCamera() {
+      if (html5QrCode) return;
+      html5QrCode = new Html5Qrcode("qr-reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => processScan(decodedText),
+        () => {}
+      ).catch(err => alert('Camera access denied or unavailable: ' + err));
+    }
+
+    function stopCamera() {
+      if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
+          html5QrCode = null;
+        }).catch(() => { html5QrCode = null; });
+      }
+    }
+
+    // --- DASHBOARD & XLSX EXPORT ---
+    function renderDashboard() {
+      const selector = document.getElementById('event-selector');
+      selector.innerHTML = state.events.length
+        ? state.events.map(e => `<option value="${e.id}" ${e.id === state.activeEventId ? 'selected' : ''}>${e.name}</option>`).join('')
+        : '<option>No Events</option>';
+
+      const evt = getActiveEvent();
+      if (!evt) {
+        document.getElementById('active-event-subtitle').textContent = 'CREATE A SESSION TO BEGIN';
+        document.getElementById('logs-tbody').innerHTML = '<tr><td colspan="6" class="text-center py-8 text-xs text-slate-400">No session selected</td></tr>';
+        return;
+      }
+
+      document.getElementById('active-event-subtitle').textContent = `SESSION // ${evt.id} · REQ: ${evt.minMinutes} MINS`;
+      const allLogs = Object.values(evt.logs);
+      const expected = Object.keys(evt.roster).length;
+      const completed = allLogs.filter(l => l.checkOut).length;
+      const activeIn = allLogs.length - completed;
+
+      document.getElementById('stat-total').textContent = `${allLogs.length} / ${expected}`;
+      document.getElementById('stat-in').textContent = activeIn;
+      document.getElementById('stat-out').textContent = completed;
+
+      const query = document.getElementById('log-search').value.trim().toLowerCase();
+      const filtered = allLogs.filter(l => !query || l.studentId.toLowerCase().includes(query));
+
+      document.getElementById('logs-tbody').innerHTML = filtered.length
+        ? filtered.map(l => `
+          <tr>
+            <td class="font-mono font-bold">${l.studentId}</td>
+            <td>${l.name}</td>
+            <td class="font-mono text-xs">${new Date(l.checkIn).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
+            <td class="font-mono text-xs">${l.checkOut ? new Date(l.checkOut).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '—'}</td>
+            <td class="font-mono text-xs">${l.minutes}m</td>
+            <td><span class="badge badge-sm font-mono text-[10px]">${l.status}</span></td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="6" class="text-center py-8 text-xs font-mono text-slate-400">NO SCAN RECORDS</td></tr>';
+    }
+
+    function exportXLSX() {
+      const evt = getActiveEvent();
+      if (!evt) return alert('No active event.');
+      const logs = Object.values(evt.logs).sort((a, b) => a.studentId.localeCompare(b.studentId));
+      if (!logs.length) return alert('No attendance records to export.');
+
+      const cleared = logs.filter(l => l.checkOut && l.minutes >= evt.minMinutes);
+      const notCleared = logs.filter(l => !l.checkOut || l.minutes < evt.minMinutes);
+
+      const rows = [
+        [`CLEARED STUDENTS (Rendered >= ${evt.minMinutes} mins)`],
+        ['NO', 'ID NUMBER', 'FULL NAME', 'TOTAL MINUTES'],
+        ...cleared.map((s, i) => [i + 1, s.studentId, s.name, s.minutes]),
+        [],
+        [`PENDING / NOT CLEARED (Rendered < ${evt.minMinutes} mins)`],
+        ['NO', 'ID NUMBER', 'FULL NAME', 'TOTAL MINUTES'],
+        ...notCleared.map((s, i) => [i + 1, s.studentId, s.name, s.minutes])
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Clearance Report');
+      XLSX.writeFile(wb, `Clearance_${evt.id}.xlsx`);
+    }
+
+    // --- STUDENT LOOKUP PORTAL ---
+    function lookupStudent(e) {
+      e.preventDefault();
+      const evt = getActiveEvent();
+      const id = document.getElementById('portal-id').value.trim();
+      const resBox = document.getElementById('portal-result');
+      if (!evt || !evt.logs[id]) {
+        resBox.innerHTML = `<div class="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs text-center font-semibold">No attendance record found for ${id}.</div>`;
+        resBox.classList.remove('hidden');
+        return;
+      }
+      const log = evt.logs[id];
+      const cleared = log.checkOut && log.minutes >= evt.minMinutes;
+      resBox.innerHTML = `
+        <div class="p-4 rounded-2xl border ${cleared ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'} text-center space-y-1">
+          <div class="font-bold text-sm">${log.name}</div>
+          <div class="text-xs font-mono">${log.studentId}</div>
+          <div class="text-2xl font-mono font-extrabold pt-1">${log.minutes} MINS</div>
+          <div class="text-[11px] font-mono uppercase font-bold">${cleared ? 'CLEARED // COMPLETED' : 'PENDING / INCOMPLETE'}</div>
+        </div>
+      `;
+      resBox.classList.remove('hidden');
+    }
+
+    // Boot
+    if (state.user) initApp();
+  </script>
+</body>
+</html>
