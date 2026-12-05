@@ -1,0 +1,1 @@
+# SCANKOTO-lite
